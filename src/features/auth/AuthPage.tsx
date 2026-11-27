@@ -10,7 +10,16 @@ import { Capacitor } from '@capacitor/core'
 import { Browser } from '@capacitor/browser'
 import { NATIVE_AUTH_ERROR } from '@/lib/nativeAuth'
 
-type Mode = 'signin' | 'signup' | 'forgot'
+/**
+ * ONE email form, no Sign In / Create Account tabs (Hans, 2026-11-27: picking
+ * the wrong tab was a dead end). "Continue" signs in; if Supabase rejects the
+ * credentials we OFFER to create an account with the same email + password.
+ * We never auto-create on a failed sign-in - every mistyped email would become
+ * a new account. Supabase won't say whether an email exists (anti-enumeration),
+ * so the offer is phrased for both cases: wrong password, or new here.
+ * Old `?mode=signin|signup` links still work; the param is simply ignored.
+ */
+type Mode = 'continue' | 'forgot'
 
 const STORAGE_KEY = 'viastellis_remembered_emails'
 
@@ -19,30 +28,13 @@ interface RememberedEmail {
   timestamp: number
 }
 
-/**
- * Which tab to open on. Marketing/ad CTAs pass `?mode=signup` so a fresh visitor
- * who clicked "Get my full chart free" lands on Create Account, not Sign In.
- * Absent an explicit param, we open on Create Account for visitors with no
- * remembered email (almost always new traffic) and Sign In for returning ones.
- */
-function getInitialMode(): Mode {
-  if (typeof window === 'undefined') return 'signup'
-  const param = new URLSearchParams(window.location.search).get('mode')
-  if (param === 'signin' || param === 'signup') return param
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    const emails = stored ? JSON.parse(stored) : []
-    return Array.isArray(emails) && emails.length > 0 ? 'signin' : 'signup'
-  } catch {
-    return 'signup'
-  }
-}
-
 export function AuthPage() {
   const navigate = useNavigate()
   const [authParams] = useSearchParams()
   const { session, loading: sessionLoading } = useUser()
-  const [mode, setMode] = useState<Mode>(getInitialMode())
+  const [mode, setMode] = useState<Mode>('continue')
+  // Shown after a rejected sign-in: "create my account with this email".
+  const [offerCreate, setOfferCreate] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [rememberEmail, setRememberEmail] = useState(true)
@@ -137,43 +129,69 @@ export function AuthPage() {
         })
         if (error) throw error
         setMessage('Check your email for a password reset link.')
-      } else if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email, password })
-        if (error) throw error
-
-        // Supabase avoids account enumeration by returning a successful-looking
-        // response for already-registered emails when email confirmation is on.
-        // In that case the returned user has no identities, so show the user the
-        // useful next step instead of promising a confirmation email that will not arrive.
-        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          setMode('signin')
-          setPassword('')
-          setError('An account already exists for this email. Please sign in instead.')
-          return
-        }
-
-        trackEvent('signup_submit', { method: 'email' })
-        if (rememberEmail) saveEmail(email)
-
-        // When email confirmation is disabled in Supabase Auth, signUp returns a
-        // live session immediately — skip the "check your email" round-trip (a
-        // major signup drop-off point) and take the new user straight into the
-        // app. AuthGuard routes them to /onboarding to build their chart.
-        if (data.session) {
-          navigate('/home', { replace: true })
-          return
-        }
-
-        setMessage('Check your email to confirm your account, then sign in.')
-        setMode('signin')
-        setPassword('')
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
+        if (error) {
+          // Wrong password OR no account yet - Supabase deliberately doesn't say
+          // which. Offer creation instead of dead-ending on its raw message.
+          const code = (error as { code?: string }).code
+          if (code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) {
+            setOfferCreate(true)
+            setError("That email and password don't match an account.")
+            return
+          }
+          throw error
+        }
         if (rememberEmail) saveEmail(email)
         // Redirect to /home; AuthGuard will route to /onboarding if no chart exists
         navigate('/home', { replace: true })
       }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  /** The "I'm new" path, offered after a rejected sign-in. Same email + password. */
+  const handleCreate = async () => {
+    setError('')
+    setMessage('')
+    if (password.length < 6) {
+      setError('Choose a password of at least 6 characters to create your account.')
+      return
+    }
+    setLoading(true)
+    try {
+      const { data, error } = await supabase.auth.signUp({ email, password })
+      if (error) throw error
+
+      // Supabase avoids account enumeration by returning a successful-looking
+      // response for already-registered emails when email confirmation is on.
+      // In that case the returned user has no identities: the account EXISTS,
+      // so the sign-in failed on the password. Say so and point at the reset.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setOfferCreate(false)
+        setPassword('')
+        setError('You already have an account with this email, so the password was wrong. Try again, or reset it below.')
+        return
+      }
+
+      trackEvent('signup_submit', { method: 'email' })
+      if (rememberEmail) saveEmail(email)
+
+      // When email confirmation is disabled in Supabase Auth, signUp returns a
+      // live session immediately — skip the "check your email" round-trip (a
+      // major signup drop-off point) and take the new user straight into the
+      // app. AuthGuard routes them to /onboarding to build their chart.
+      if (data.session) {
+        navigate('/home', { replace: true })
+        return
+      }
+
+      setOfferCreate(false)
+      setMessage('Check your email to confirm your account, then sign in.')
+      setPassword('')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
@@ -213,27 +231,14 @@ export function AuthPage() {
       <div className="w-full max-w-sm relative z-10">
         {/* Main auth card */}
         <div className="bg-gradient-to-br from-[#1a1a3f]/80 to-[#0f0817]/80 backdrop-blur-xl border border-stardust-400/20 rounded-3xl p-8 shadow-2xl">
-          {/* Tab switcher */}
-          <div className="flex bg-[#0a0e27]/60 rounded-xl p-1 mb-8 border border-stardust-400/10">
-            {(['signup', 'signin'] as Mode[]).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  setMode(m)
-                  setError('')
-                  setMessage('')
-                  setPassword('')
-                }}
-                className={[
-                  'flex-1 py-3 px-4 rounded-lg text-sm font-semibold transition-[background-color,box-shadow] duration-300',
-                  mode === m
-                    ? 'bg-gradient-to-r from-stardust-400 to-stellar-300 text-[#0a0e27] shadow-lg shadow-stardust-400/30'
-                    : 'text-slate-400 hover:text-stardust-300',
-                ].join(' ')}
-              >
-                {m === 'signup' ? 'Create Account' : 'Sign In'}
-              </button>
-            ))}
+          {/* One entry point for new and returning people - no tabs. */}
+          <div className="text-center mb-6">
+            <h2 className="text-lg font-semibold text-stardust-200">
+              {mode === 'forgot' ? 'Reset your password' : 'Sign in or create your account'}
+            </h2>
+            {mode !== 'forgot' && (
+              <p className="text-xs text-slate-500 mt-1">New or returning, start here. It's free.</p>
+            )}
           </div>
 
           {/* Google sign-in */}
@@ -256,13 +261,11 @@ export function AuthPage() {
                   <path d="M3.964 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.173 0 7.548 0 9s.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/>
                   <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335"/>
                 </svg>
-                {mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}
+                Continue with Google
               </button>
-              {mode === 'signup' && (
-                <p className="text-center text-[11px] text-slate-500 mt-1.5">
-                  Fastest way in — no email confirmation needed
-                </p>
-              )}
+              <p className="text-center text-[11px] text-slate-500 mt-1.5">
+                Fastest way in — no email confirmation needed
+              </p>
               </div>
               <button
                 type="button"
@@ -285,7 +288,7 @@ export function AuthPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-5">
             {/* Remembered emails quick-select */}
-            {mode === 'signin' && rememberedEmails.length > 0 && (
+            {mode === 'continue' && rememberedEmails.length > 0 && (
               <div className="space-y-2 pb-4 border-b border-stardust-400/10">
                 <p className="text-xs uppercase tracking-widest text-slate-500 px-1">
                   Recent accounts
@@ -327,7 +330,11 @@ export function AuthPage() {
               type="email"
               placeholder="you@example.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value)
+                // The create offer is for the email that was rejected; a new email starts over.
+                if (offerCreate) { setOfferCreate(false); setError('') }
+              }}
               required
               autoComplete="email"
               className="bg-[#0a0e27]/60 border-stardust-400/20 focus:border-stardust-400/60"
@@ -342,8 +349,8 @@ export function AuthPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={6}
-                hint={mode === 'signup' ? 'At least 6 characters' : undefined}
-                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                hint={offerCreate ? 'New accounts need at least 6 characters' : undefined}
+                autoComplete="current-password"
                 className="bg-[#0a0e27]/60 border-stardust-400/20 focus:border-stardust-400/60"
               />
             )}
@@ -385,18 +392,29 @@ export function AuthPage() {
               isLoading={loading}
               className="mt-2 bg-gradient-to-r from-stardust-400 to-stellar-300 hover:from-stardust-300 hover:to-stellar-200 text-[#0a0e27] shadow-lg shadow-stardust-400/20"
             >
-              {mode === 'signup'
-                ? 'Create Account'
-                : mode === 'forgot'
-                ? 'Send Reset Link'
-                : 'Sign In'}
+              {mode === 'forgot' ? 'Send Reset Link' : 'Continue'}
             </Button>
 
-            {mode === 'signin' && (
+            {mode === 'continue' && offerCreate && (
+              <div className="rounded-xl border border-stardust-400/30 bg-stardust-400/5 px-4 py-3 text-center">
+                <p className="text-sm text-slate-300">New to ViaStellis?</p>
+                <button
+                  type="button"
+                  onClick={handleCreate}
+                  disabled={loading}
+                  className="mt-2 w-full py-2.5 px-4 rounded-lg bg-white/10 hover:bg-white/15 text-sm font-semibold text-stardust-200 transition-colors disabled:opacity-50"
+                >
+                  Create my account with {email || 'this email'}
+                </button>
+              </div>
+            )}
+
+            {mode === 'continue' && (
               <button
                 type="button"
                 onClick={() => {
                   setMode('forgot')
+                  setOfferCreate(false)
                   setError('')
                   setMessage('')
                 }}
@@ -410,7 +428,7 @@ export function AuthPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMode('signin')
+                  setMode('continue')
                   setError('')
                   setMessage('')
                 }}
