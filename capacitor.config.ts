@@ -92,6 +92,10 @@ const config: CapacitorConfig = {
   appId: 'com.acalistudios.viastellis',
   appName: 'ViaStellis',
   webDir: 'dist',
+  // WebView background before the page paints: --color-cosmos-950 from
+  // src/index.css. Without it the native shells flash white on launch
+  // (Mac Claude, 2026-11-07). Applies to Android and iOS.
+  backgroundColor: '#07050f',
   android: {
     path: resolveNativePath('android'),
   },
