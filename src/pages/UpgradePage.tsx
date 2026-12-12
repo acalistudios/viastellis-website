@@ -17,7 +17,7 @@ import { getOfferings, purchasePackage, restorePurchases } from '@/lib/purchases
 import { SUBSCRIPTIONS, CREDIT_PACKS, type PlanOption } from '@/config/pricing'
 import type { PurchasesPackage } from '@revenuecat/purchases-capacitor'
 import type { UserProfile } from '@/types'
-import { findPurchasePackage } from '@/lib/purchaseCatalog'
+import { findPurchasePackage, isStoreProductOf } from '@/lib/purchaseCatalog'
 import { SLOW_POLL_MS, waitForPurchaseProfile } from '@/lib/purchaseRefresh'
 
 export function UpgradePage() {
@@ -75,7 +75,7 @@ export function UpgradePage() {
     SUBSCRIPTIONS.some(
       p =>
         (p.priceId && p.priceId === profile.subscription_price_id) ||
-        (p.playProductId && p.playProductId === profile.subscription_price_id),
+        isStoreProductOf(p, profile.subscription_price_id),
     )
       ? profile.subscription_price_id
       : null
@@ -416,7 +416,7 @@ function PlanCard({
     isPremium &&
     isSub &&
     !!currentPriceId &&
-    (plan.priceId === currentPriceId || (plan.playProductId && plan.playProductId === currentPriceId))
+    (plan.priceId === currentPriceId || isStoreProductOf(plan, currentPriceId))
 
   const premiumUnknownPlan = isPremium && isSub && !currentPriceId
   const otherPlanWhilePremium = isPremium && isSub && !!currentPriceId && !isCurrent
