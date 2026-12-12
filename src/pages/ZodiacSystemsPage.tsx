@@ -20,7 +20,7 @@ export function ZodiacSystemsPage() {
         <Link to="/chart" className="text-stardust-400 hover:text-stardust-300 text-sm">
           ← Back
         </Link>
-        <h1 className="font-display text-4xl text-stardust-300 mt-6 mb-1">
+        <h1 className="font-display text-3xl sm:text-4xl leading-tight text-stardust-300 mt-6 mb-3">
           Western vs. Vedic — why your signs differ
         </h1>
         <p className="text-slate-500 text-sm mb-8">

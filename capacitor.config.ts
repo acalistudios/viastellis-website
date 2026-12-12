@@ -101,6 +101,7 @@ const config: CapacitorConfig = {
   },
   ios: {
     path: resolveNativePath('ios'),
+    backgroundColor: '#07050f',
   },
 }
 
