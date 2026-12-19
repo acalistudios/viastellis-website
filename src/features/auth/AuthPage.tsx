@@ -264,7 +264,7 @@ export function AuthPage() {
                   Facebook is the same whether or not the caption shows. */}
               <div className="flex flex-col gap-3">
               {/* Sign in with Apple: App Store guideline 4.8 requires it on iOS
-                  because Google and Facebook are offered. iOS only for now; the
+                  because Google and Facebook are offered. iOS only.
                   Native system sheet + signInWithIdToken (src/lib/appleSignIn.ts). */}
               {Capacitor.getPlatform() === 'ios' && (
                 <button
