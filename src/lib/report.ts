@@ -1,3 +1,4 @@
+import { ensureAiConsent, throwIfConsentRequired } from './aiConsent'
 /**
  * Client for the deep-dive report Edge Function (one-time personalized reports).
  * Reports are generated once per user from their chart, stored permanently, and
@@ -53,6 +54,8 @@ export async function getReport(args: {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Please sign in.')
 
+  await ensureAiConsent()
+
   const res = await fetch(`${PROXY_BASE}/report`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
@@ -62,6 +65,7 @@ export async function getReport(args: {
   if (res.status === 402) {
     throw new Error("You're out of credits. Add a credit pack or go Premium to unlock this report.")
   }
+  await throwIfConsentRequired(res)
   if (!res.ok) {
     const e = await res.json().catch(() => ({}))
     throw new Error(e.error ?? 'Could not load this report.')

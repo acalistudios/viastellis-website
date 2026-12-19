@@ -3,6 +3,7 @@ import { calculateNatalChart } from '@/lib/ephemeris'
 import { calculateWesternChart } from '@/lib/westernChart'
 import type { BirthData, NatalChart, WesternChart } from '@/types'
 import type { Json } from '@/types/supabase'
+import { ensureAiConsent, throwIfConsentRequired } from './aiConsent'
 
 const PROXY_BASE = import.meta.env.VITE_SUPABASE_URL
   ? `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`
@@ -74,6 +75,8 @@ export async function finalizeClientReport(args: {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Please sign in.')
 
+  await ensureAiConsent()
+
   const res = await fetch(`${PROXY_BASE}/client-report`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
@@ -83,6 +86,7 @@ export async function finalizeClientReport(args: {
   if (res.status === 402) {
     throw new Error("You're out of credits. Add a credit pack to generate this client report.")
   }
+  await throwIfConsentRequired(res)
   if (!res.ok) {
     const e = await res.json().catch(() => ({}))
     throw new Error(e.error ?? 'Could not generate this client report.')

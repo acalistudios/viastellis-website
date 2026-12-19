@@ -1,3 +1,4 @@
+import { ensureAiConsent, throwIfConsentRequired } from './aiConsent'
 /**
  * Data access for the personalization profile + Stella memories.
  *
@@ -119,11 +120,13 @@ export async function distillIntake(
 ): Promise<{ memory: string; reply: string }> {
   const fallback = { memory: freeText.trim().slice(0, 200), reply: '' }
   try {
+    await ensureAiConsent()
     const res = await fetch(`${PROXY_BASE}/personalize-intake`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ freeText: freeText.trim().slice(0, 1000), name }),
     })
+    await throwIfConsentRequired(res)
     if (!res.ok) return fallback
     const data = await res.json()
     return {

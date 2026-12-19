@@ -1,3 +1,4 @@
+import { ensureAiConsent, throwIfConsentRequired } from './aiConsent'
 /**
  * Client for the daily-horoscope Edge Function.
  * Lenses: the user's default lens is free daily; extra generic lenses cost 1
@@ -50,6 +51,8 @@ export async function getHoroscope(args: {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Please sign in.')
 
+  await ensureAiConsent()
+
   const res = await fetch(`${PROXY_BASE}/horoscope`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
@@ -59,6 +62,7 @@ export async function getHoroscope(args: {
   if (res.status === 402) {
     throw new Error("You're out of credits. Upgrade to Premium or grab a credit pack to unlock this reading.")
   }
+  await throwIfConsentRequired(res)
   if (!res.ok) {
     const e = await res.json().catch(() => ({}))
     throw new Error(e.error ?? 'Could not load your horoscope.')

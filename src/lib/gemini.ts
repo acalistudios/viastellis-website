@@ -1,3 +1,4 @@
+import { ensureAiConsent, throwIfConsentRequired } from './aiConsent'
 /**
  * Gemini API proxy client.
  * All calls route through Supabase Edge Functions — the API key
@@ -39,6 +40,7 @@ export async function* streamStella(
   context: StellaContext,
   authToken: string
 ): AsyncGenerator<string> {
+  await ensureAiConsent()
   const response = await fetch(`${PROXY_BASE}/stella-chat`, {
     method: 'POST',
     headers: {
@@ -48,6 +50,7 @@ export async function* streamStella(
     body: JSON.stringify({ message: userMessage, context }),
   })
 
+  await throwIfConsentRequired(response)
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
     if (error.code === 'CREDITS_EXHAUSTED') {

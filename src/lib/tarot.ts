@@ -1,3 +1,4 @@
+import { ensureAiConsent, throwIfConsentRequired } from './aiConsent'
 /**
  * Tarot card data + deterministic pickers.
  *
@@ -310,6 +311,8 @@ export async function getTarotSpread(args: {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Please sign in.')
 
+  await ensureAiConsent()
+
   const res = await fetch(`${PROXY_BASE}/tarot`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
@@ -319,6 +322,7 @@ export async function getTarotSpread(args: {
   if (res.status === 402) {
     throw new Error("You're out of credits. Add a credit pack or go Premium to unlock this spread.")
   }
+  await throwIfConsentRequired(res)
   if (!res.ok) {
     const e = await res.json().catch(() => ({}))
     throw new Error(e.error ?? 'Could not load your spread.')

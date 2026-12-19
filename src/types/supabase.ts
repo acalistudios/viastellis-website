@@ -28,6 +28,7 @@ export type Database = {
           default_horoscope_lens: 'western_sun' | 'vedic_moon' | 'vedic_sun'
           chart_system: 'vedic' | 'western'
           stella_persona: 'stoic' | 'sassy' | 'warm'
+          ai_consent_at: string | null
           is_banned: boolean
           ban_reason: string | null
           stripe_customer_id: string | null
@@ -229,6 +230,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      set_ai_consent: {
+        Args: { p_agree: boolean }
+        Returns: string | null
+      }
       unsubscribe_daily_email: {
         Args: { p_token: string }
         Returns: boolean

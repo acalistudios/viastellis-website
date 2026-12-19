@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { getAiConsent, onAiConsentChange, setAiConsent } from '@/lib/aiConsent'
 import { DeleteAccountPanel } from '@/components/account/DeleteAccountPanel'
 import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
@@ -33,6 +34,14 @@ export function SettingsPage() {
   const [dailyEmail, setDailyEmail] = useState<boolean>(profile?.daily_email_enabled ?? false)
   const [dailyHour, setDailyHour] = useState<number>(profile?.daily_email_hour ?? 8)
   const [dailyEmailSaved, setDailyEmailSaved] = useState(false)
+  const [aiConsent, setAiConsent_] = useState(false)
+  const [aiConsentSaved, setAiConsentSaved] = useState(false)
+  useEffect(() => {
+    let live = true
+    void getAiConsent().then(at => { if (live) setAiConsent_(!!at) })
+    const off = onAiConsentChange(at => setAiConsent_(!!at))
+    return () => { live = false; off() }
+  }, [user?.id])
   // Account deletion — see handleDeleteAccount for why this is gated twice.
 
   async function handleDailyEmailChange(enabled: boolean) {
@@ -66,6 +75,15 @@ export function SettingsPage() {
     if (!user) return
     const { error } = await supabase.from('profiles').update({ stella_persona: value }).eq('id', user.id)
     if (!error) setPersonaSaved(true)
+  }
+
+  async function handleAiConsentChange(agree: boolean) {
+    setAiConsentSaved(false)
+    try {
+      const at = await setAiConsent(agree)
+      setAiConsent_(!!at)
+      setAiConsentSaved(true)
+    } catch { /* leave the box as it was */ }
   }
 
   async function handleSignOut() {
@@ -173,6 +191,25 @@ export function SettingsPage() {
           ))}
         </div>
         {personaSaved && <p className="text-emerald-400 text-xs mt-2">Saved ✓</p>}
+      </div>
+
+      {/* AI consent (App Store 5.1.2(i)) — agree later or withdraw */}
+      <div className="bg-cosmos-900 border border-cosmos-700 rounded-2xl px-5 py-4 mb-6">
+        <p className="text-slate-300 text-sm font-medium mb-1">AI readings</p>
+        <p className="text-slate-500 text-xs mb-3">
+          Stella&apos;s readings and chat send your birth details and what you type to Google
+          Gemini, with Anthropic Claude as a backup. Your chart and daily sign horoscopes work
+          without this.
+        </p>
+        <label className={[
+          'flex items-start gap-3 rounded-xl border px-4 py-2.5 cursor-pointer transition-colors text-sm',
+          aiConsent ? 'border-stardust-400/50 bg-stardust-400/10 text-stardust-200' : 'border-cosmos-700 text-slate-300',
+        ].join(' ')}>
+          <input type="checkbox" checked={aiConsent} onChange={e => void handleAiConsentChange(e.target.checked)}
+            className="accent-stardust-400 mt-0.5" />
+          <span>Allow AI readings</span>
+        </label>
+        {aiConsentSaved && <p className="text-emerald-400 text-xs mt-2">Saved ✓</p>}
       </div>
 
       {/* Daily horoscope email — opt-in, off unless the user asks for it */}
