@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { trackEvent } from '@/lib/analytics'
 import { Capacitor } from '@capacitor/core'
+import { signInWithAppleNative } from '@/lib/appleSignIn'
 import { Browser } from '@capacitor/browser'
 import { NATIVE_AUTH_ERROR } from '@/lib/nativeAuth'
 
@@ -86,7 +87,20 @@ export function AuthPage() {
     setRememberedEmails(emails)
   }
 
-  async function handleOAuth(provider: 'apple' | 'google' | 'facebook') {
+  async function handleApple() {
+    setError('')
+    trackEvent('auth_oauth_start', { provider: 'apple' })
+    try {
+      await signInWithAppleNative()
+    } catch (err: unknown) {
+      // Closing the sheet is not an error worth showing.
+      const msg = err instanceof Error ? err.message : String(err)
+      if (/cancel|1001/i.test(msg)) return
+      setError(msg || 'Sign in with Apple failed')
+    }
+  }
+
+  async function handleOAuth(provider: 'google' | 'facebook') {
     setError('')
     trackEvent('auth_oauth_start', { provider })
     try {
@@ -251,11 +265,11 @@ export function AuthPage() {
               <div className="flex flex-col gap-3">
               {/* Sign in with Apple: App Store guideline 4.8 requires it on iOS
                   because Google and Facebook are offered. iOS only for now; the
-                  Supabase Apple provider must be configured before release. */}
+                  Native system sheet + signInWithIdToken (src/lib/appleSignIn.ts). */}
               {Capacitor.getPlatform() === 'ios' && (
                 <button
                   type="button"
-                  onClick={() => handleOAuth('apple')}
+                  onClick={handleApple}
                   className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl bg-black hover:bg-neutral-900 border border-white/20 transition-all text-sm font-semibold text-white"
                 >
                   <svg width="16" height="18" viewBox="0 0 16 19" fill="currentColor" aria-hidden="true">
