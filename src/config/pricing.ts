@@ -22,6 +22,9 @@ export interface PlanOption {
   priceId: string
   /** Google Play product or subscription ID; independent of Stripe catalog. */
   playProductId?: string
+  /** App Store product ID. Apple forbids ':' so subscriptions differ from Play;
+   *  omitted = same as playProductId. revenuecat-webhook maps both. */
+  appStoreProductId?: string
   highlight?: boolean
   badge?: string
 }
@@ -36,6 +39,7 @@ export const SUBSCRIPTIONS: PlanOption[] = [
     mode: 'subscription',
     priceId: 'vs_sub_monthly',
     playProductId: 'viastellis_premium:monthly',
+    appStoreProductId: 'viastellis_premium_monthly',
     highlight: true,
     badge: 'Most popular',
   },
@@ -48,6 +52,7 @@ export const SUBSCRIPTIONS: PlanOption[] = [
     mode: 'subscription',
     priceId: 'vs_sub_annual_3999',
     playProductId: 'viastellis_premium:annual',
+    appStoreProductId: 'viastellis_premium_annual',
     badge: 'Best value',
   },
 ]
