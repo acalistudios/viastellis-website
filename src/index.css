@@ -167,3 +167,11 @@ body {
     page-break-inside: avoid;
   }
 }
+
+/* Native shells: a long-press on the header, nav or a button must not
+   highlight the wordmark or label text (iOS review note, 2026-12-11). */
+header, nav, button, [role="button"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
