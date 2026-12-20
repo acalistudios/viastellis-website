@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { trackEvent } from '@/lib/analytics'
 import { Capacitor } from '@capacitor/core'
+import { signInWithAppleNative } from '@/lib/appleSignIn'
 import { Browser } from '@capacitor/browser'
 import { NATIVE_AUTH_ERROR } from '@/lib/nativeAuth'
 
@@ -84,6 +85,19 @@ export function AuthPage() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(emails))
     }
     setRememberedEmails(emails)
+  }
+
+  async function handleApple() {
+    setError('')
+    trackEvent('auth_oauth_start', { provider: 'apple' })
+    try {
+      await signInWithAppleNative()
+    } catch (err: unknown) {
+      // Closing the sheet is not an error worth showing.
+      const msg = err instanceof Error ? err.message : String(err)
+      if (/cancel|1001/i.test(msg)) return
+      setError(msg || 'Sign in with Apple failed')
+    }
   }
 
   async function handleOAuth(provider: 'google' | 'facebook') {
@@ -249,6 +263,21 @@ export function AuthPage() {
                   secondary below it. Grouped with its caption so the gap to
                   Facebook is the same whether or not the caption shows. */}
               <div className="flex flex-col gap-3">
+              {/* Sign in with Apple: App Store guideline 4.8 requires it on iOS
+                  because Google and Facebook are offered. iOS only.
+                  Native system sheet + signInWithIdToken (src/lib/appleSignIn.ts). */}
+              {Capacitor.getPlatform() === 'ios' && (
+                <button
+                  type="button"
+                  onClick={handleApple}
+                  className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl bg-black hover:bg-neutral-900 border border-white/20 transition-all text-sm font-semibold text-white"
+                >
+                  <svg width="16" height="18" viewBox="0 0 16 19" fill="currentColor" aria-hidden="true">
+                    <path d="M13.2 10.1c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.5-1-2.5-3.9zM10.8 3c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/>
+                  </svg>
+                  Sign in with Apple
+                </button>
+              )}
               <div>
               <button
                 type="button"

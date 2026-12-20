@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import type { PurchasesPackage } from '@revenuecat/purchases-capacitor'
-import { SUBSCRIPTIONS } from '../config/pricing'
+import { CREDIT_PACKS, SUBSCRIPTIONS } from '../config/pricing'
 import { findPurchasePackage } from './purchaseCatalog'
 import { SLOW_POLL_MS, waitForPurchaseProfile } from './purchaseRefresh'
 
@@ -154,4 +154,14 @@ test('the background pass stops immediately when the page unmounts', async () =>
   controller.abort()
   expect(await waitForPurchaseProfile(read, () => true, controller.signal, SLOW_POLL_MS)).toBe(false)
   expect(read).not.toHaveBeenCalled()
+})
+
+test('ios matches App Store ids (no colon); packs fall back to the shared id', () => {
+  platform.current = 'ios'
+  const ios = pkg('viastellis_premium_monthly')
+  expect(findPurchasePackage([pkg('viastellis_premium:monthly'), ios], SUBSCRIPTIONS[0])).toBe(ios)
+  const taster = CREDIT_PACKS.find(p => p.playProductId === 'credits_taster')!
+  const t = pkg('credits_taster')
+  expect(findPurchasePackage([t], taster)).toBe(t)
+  platform.current = 'android'
 })
