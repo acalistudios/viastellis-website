@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core'
 import { supabase } from '@/lib/supabase'
 import { AppShell } from '@/components/layout/AppShell'
 import { ScrollToTop } from '@/components/ScrollToTop'
+import AiConsentSheet from '@/components/consent/AiConsentSheet'
 
 // Pages
 import { LandingPage } from '@/pages/LandingPage'
@@ -106,6 +107,7 @@ function App() {
   return (
     <>
     <ScrollToTop />
+    <AiConsentSheet />
     <Routes>
       {/* ── Public routes (no shell, no auth required) ── */}
       <Route path="/" element={<LandingPage />} />
